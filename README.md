@@ -71,7 +71,8 @@ reports directly and does not need this agent.
 
 - 📡 **Node Reporting** — Pushes block, pending, and stats data to VBC Stats
 - 🔌 **Primus 8 WebSocket** — Matches the current VBC Stats server protocol
-- ♻️ **Auto Reconnect** — Recovers the WebSocket link without manual restart
+- ♻️ **Auto Reconnect** — Recovers the WebSocket link without manual restart, also after the
+  server closed the connection or every reconnect attempt failed (a new connection a minute later)
 - 🔐 **Shared-Secret Auth** — Authenticates with the dashboard via `WS_SECRET`
 - ⚙️ **Env-based Config** — Configure entirely through environment variables
 
