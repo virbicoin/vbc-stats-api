@@ -1,7 +1,7 @@
 {
   "name": "vbc-stats-api",
   "description": "VirBiCoin Network Intelligence API (Primus 8 reporter agent for vbc-stats)",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "main": "./app.js",
   "directories": {
