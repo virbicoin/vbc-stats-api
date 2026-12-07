@@ -88,6 +88,9 @@ npm install
 
 # Start the agent (configure env vars first — see below)
 npm start
+
+# Test: runs the agent between a fake node and a fake stats server (also run by CI)
+npm test
 ```
 
 ## 🔧 Configuration
@@ -192,6 +195,7 @@ docker run -d --name vbc-stats-api --restart unless-stopped \
 - `WS_SECRET` is a shared credential — never commit it; configure it via env vars.
 - `app.json` is not tracked; `app.json.example` holds placeholder values only. Keep real secrets out of git.
 - Rotate `WS_SECRET` on the server and every reporter if it is ever exposed.
+- To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## 📦 Related Repositories
 

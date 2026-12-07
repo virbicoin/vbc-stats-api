@@ -2,3 +2,5 @@
 node_modules
 app.json
 *.env
+.github
+test

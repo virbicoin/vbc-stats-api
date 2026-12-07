@@ -40,9 +40,15 @@ vbc-stats-api/
 │   └── utils/          # ユーティリティ
 ├── public/
 │   └── VBC.svg         # ロゴ
+├── test/
+│   └── reporter.test.js # app.js を偽のノードと偽の stats サーバーの間で動かす（npm test）
 ├── Dockerfile          # このリポジトリからイメージを作る（設定は環境変数）
 └── package.json
 ```
+
+### テスト（2026-12-08 から）
+
+`npm test`（Node 標準のテストランナー。依存は足していない）は、`app.js` を子プロセスで起動し、テストの中に立てた偽の JSON-RPC ノード（ブロックとペンディングのフィルターあり）と、Primus 8 のサーバー（`/api`）の間で動かす。ログイン（名前・キャメルケースの ID・シークレット）、ログインの後のブロックと統計（ピア数・ガス価格は 10 進の文字列）、ノードに新しいブロックができたらフィルター経由で送ること、を確かめる。web3 0.15.3 を置き換えるときは、このテストが通ることを目安にする。CI（`.github/workflows/ci.yml`）は `npm ci`・構文の確認・`npm test`。
 
 ## よく使うコマンド
 
@@ -52,6 +58,9 @@ npm install
 
 # 起動（環境変数を設定してから）
 npm start
+
+# テスト（CI でも走る。.github/workflows/ci.yml）
+npm test
 
 # pm2 で起動（app.json.example をコピーして app.json を作ってから）
 pm2 start app.json
