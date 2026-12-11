@@ -26,7 +26,7 @@ VirBiCoin の Go クライアント（Gvbc）は組み込みレポーターで�
 - **ランタイム**: Node.js 20+
 - **WebSocket**: Primus 8（`primus-emit`, `primus-spark-latency` プラグイン）
 - **トランスポート**: ws 8
-- **RPC クライアント**: web3 0.x（レガシー JSON-RPC）
+- **RPC クライアント**: `lib/rpc.js`（Node 標準の `http` だけ。2026-12-11 に web3 0.15.3 から置き換え）
 - **プロセス管理**: pm2 / systemd
 
 ## プロジェクト構造
@@ -36,7 +36,8 @@ vbc-stats-api/
 ├── app.js              # エントリポイント（Node インスタンス生成・シグナル処理）
 ├── app.json.example    # pm2 用プロセス定義の例（コピーして app.json にする。app.json は git 管理外）
 ├── lib/
-│   ├── node.js         # 本体（web3 接続・Primus 接続・report ロジック）
+│   ├── node.js         # 本体（RPC 接続・Primus 接続・report ロジック）
+│   ├── rpc.js          # ノードの JSON-RPC（呼び出し・フィルター・同期の監視）
 │   └── utils/          # ユーティリティ
 ├── public/
 │   └── VBC.svg         # ロゴ
@@ -48,7 +49,7 @@ vbc-stats-api/
 
 ### テスト（2026-12-08 から）
 
-`npm test`（Node 標準のテストランナー。依存は足していない）は、`app.js` を子プロセスで起動し、テストの中に立てた偽の JSON-RPC ノード（ブロックとペンディングのフィルターあり）と、Primus 8 のサーバー（`/api`）の間で動かす。ログイン（名前・キャメルケースの ID・シークレット）、ログインの後のブロックと統計（ピア数・ガス価格は 10 進の文字列）、ノードに新しいブロックができたらフィルター経由で送ること、を確かめる。web3 0.15.3 を置き換えるときは、このテストが通ることを目安にする。CI（`.github/workflows/ci.yml`）は `npm ci`・構文の確認・`npm test`。
+`npm test`（Node 標準のテストランナー。依存は足していない）は、`app.js` を子プロセスで起動し、テストの中に立てた偽の JSON-RPC ノード（ブロックとペンディングのフィルターあり）と、Primus 8 のサーバー（`/api`）の間で動かす。ログイン（名前・キャメルケースの ID・シークレット）、ログインの後のブロックと統計（ブロックの形。下の「数値の文字列送信」）、ノードに新しいブロックができたらフィルター経由で送ること、ノードが再起動してフィルターを忘れたら張り直すこと、ノードが応答しなくなったら `active: false` を送って試し続け、戻ったら続けること、を確かめる（5 件、15 秒ほど）。最後の 1 件は web3 0.15.3 の版では通らない（プロセスが落ちる。下の「接続をあきらめない」）。CI（`.github/workflows/ci.yml`）は `npm ci`・構文の確認・`npm test`。
 
 ## よく使うコマンド
 
@@ -70,7 +71,7 @@ pm2 start app.json
 
 `app.js` が `lib/node.js` の `Node` を生成し、以下の流れで動作します:
 
-1. `startWeb3Connection()` — web3 0.x で `RPC_HOST:RPC_PORT` の JSON-RPC へ接続
+1. `startRpcConnection()` — `lib/rpc.js` で `RPC_HOST:RPC_PORT` の JSON-RPC へ接続
 2. `init()` — ノード情報取得 → `startSocketConnection()` → フィルタ設定
 3. `startSocketConnection()` — `WS_SERVER` へ Primus 8 ソケットで接続
 4. `setupSockets()` — `open` で `hello` を送信して認証、`ready` で報告開始
@@ -93,20 +94,23 @@ pm2 start app.json
 
 ### 2. 数値の文字列送信
 
-web3 0.x は `gasPrice` などを文字列で返すことがある（例: `'0'`）。受信側（VBC Stats）は
-`parseInt` で数値化するため許容されるが、新規実装では型に注意する。
+`lib/rpc.js` は web3 0.15.3 と同じ形で返す: ブロック番号・ガスの上限と使用量・サイズ・時刻は数値、
+difficulty・totalDifficulty・gasPrice は 10 進の文字列（2^53 を超えても桁を落とさない）。VBC Stats は
+ブロック番号が数値でないブロックを捨て（`lib/collection.ts`）、gasPrice は `parseInt` で読む。形を変える
+ときは試験（`npm test`）の型の確認も直す。
 
 ### 3. ノード再起動後のフィルター再設定
 
-web3 0.x の `eth.filter('latest' / 'pending')` はノード側に状態を持つ。ノードが再起動すると
+`rpc.filter('latest' / 'pending')`（`eth_newBlockFilter` / `eth_newPendingTransactionFilter` を作り、500 ms ごとに
+`eth_getFilterChanges` で読む）はノード側に状態を持つ。ノードが再起動すると
 フィルターは消え、ポーリングは毎回エラーになる。停止が短く（数秒）、5 秒ごとの `getStats` が
-失敗しないまま戻った場合は `setInactive()` → `reconnectWeb3()` の経路に入らないため、
-フィルターのコールバックがエラーを受けたら `filterFailed()` から `reconnectWeb3()` を呼んで
+失敗しないまま戻った場合は `setInactive()` → `reconnectRpc()` の経路に入らないため、
+フィルターのコールバックがエラーを受けたら `filterFailed()` から `reconnectRpc()` を呼んで
 作り直す。以前はエラーを無視して `hash` が undefined のまま `getBlock` を呼び、
 `Invalid params: invalid type: null` を 1 秒に 2 回出し続けた（2026-11-25 の TK02。ovbc を
 6 秒で再起動した後、レポーターを再起動するまで報告が止まった）。
 
-`reconnectWeb3()` は同期ウォッチャー（`web3.eth.isSyncing`）を残して web3 をリセットし、続く
+`reconnectRpc()` は同期ウォッチャー（`rpc.isSyncing`）を残してフィルターを止め、続く
 `init()` → `setWatches()` がもう 1 つ登録する。`setWatches()` は登録の前に、前のウォッチャー
 （`this.syncWatch`）を `stopWatching()` で止める。止めないと再接続のたびに 1 つ増え、同期の
 開始・終了を増えた数だけ処理して、フィルターも同じ組数を張る。
@@ -131,7 +135,7 @@ Primus のクライアントは `end` を出すと二度とつなぎに行かな
 
 関連する決まり:
 
-- **ソケットは 1 つだけ作る**。`startSocketConnection()` は `init()`（web3 がつなぎ直すたびに通る）から
+- **ソケットは 1 つだけ作る**。`startSocketConnection()` は `init()`（RPC をつなぎ直すたびに通る）から
   呼ばれるが、作るのは最初の 1 回。以前は「今つながっていなければ作る」で、切断中にノードが再起動すると
   2 つ目ができた（古いほうは `end` で黙るので害が出なかっただけ）。開き直しを入れた今は、2 つあると
   両方が生き続ける
@@ -139,10 +143,13 @@ Primus のクライアントは `end` を出すと二度とつなぎに行かな
 - `Primus.createSocket()` が受けるのはサーバー側のオプション（transformer・pathname・plugin）だけ。
   `strategy` や `reconnect` をここに書いても効かない（以前は `retries: 30` と書いてあったが、実際は
   既定の 10 回で動いていた）。変えるなら `new Socket(url, { reconnect: … })` に渡す
-- ノードの RPC が止まったときは別の経路で戻る: `getStats` の失敗と同時に web3 0.15.3 の
-  `outputSyncingFormatter` が例外を投げてプロセスが落ち、systemd（`Restart=always`）が起動し直す。
-  起動時にノードがいなければ 50 回（約 21 分）試して終了し、また起動される。どちらも
-  プロセスを見張るもの（systemd / pm2 / Docker の再起動設定）が前提
+- ノードの RPC が止まったとき: `getStats` が失敗すると `setInactive()` が `active: false` を送り、
+  `reconnectRpc()` が 1 秒・2 秒・3 秒…と間隔を延ばして、50 回（約 21 分）までつなぎ直す。戻れば
+  情報を読み直してフィルターを張り直す（ソケットはそのまま）。50 回とも失敗したら `process.exit(1)` で
+  終わり、プロセスを見張るもの（systemd の `Restart=always` / pm2 / Docker の再起動設定）が起動し直す。
+  起動時にノードがいないときも同じ。応答のない要求は 30 秒で打ち切る。web3 0.15.3 の頃は、`getStats` の
+  失敗と同時に `outputSyncingFormatter` が例外を投げてプロセスが落ち、systemd が起動し直していた
+  （2026-12-11 に置き換えるまで）
 
 手元で確かめるには、本物の `vbc-stats` の `server.ts`、偽の JSON-RPC、その間に置く TCP の中継
 （アップグレード後のクライアント→サーバーだけ止める）を立てる。`hello` を止めると 15 秒後に

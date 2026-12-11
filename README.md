@@ -23,7 +23,6 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Node.js-≥20-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Primus-8-purple?style=flat-square" alt="Primus">
-  <img src="https://img.shields.io/badge/web3-0.x-F16822?style=flat-square&logo=web3dotjs&logoColor=white" alt="web3">
   <a href="https://opensource.org/licenses/LGPL-3.0">
     <img src="https://img.shields.io/badge/License-LGPL--3.0-yellow?style=flat-square" alt="License: LGPL-3.0">
   </a>
@@ -183,12 +182,12 @@ docker run -d --name vbc-stats-api --restart unless-stopped \
 
 ## 🔗 Compatibility
 
-| Component | Version                                        |
-| --------- | ---------------------------------------------- |
-| Primus    | 8.x (matches the VBC Stats server)             |
-| ws        | 8.x                                            |
-| web3      | 0.x (legacy JSON-RPC client used by the agent) |
-| Node.js   | ≥ 20                                           |
+| Component | Version                                                     |
+| --------- | ----------------------------------------------------------- |
+| Primus    | 8.x (matches the VBC Stats server)                          |
+| ws        | 8.x                                                         |
+| JSON-RPC  | over HTTP with Node's own `http` module (`lib/rpc.js`)      |
+| Node.js   | ≥ 20                                                        |
 
 ## 🔒 Security
 

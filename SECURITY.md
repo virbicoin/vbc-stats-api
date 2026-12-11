@@ -29,6 +29,3 @@ to acknowledge a report within a few business days. There is no paid bug bounty.
 
 In scope, for example: a way to make the agent disclose its shared secret, send the node
 anything other than the reads it needs, or stop reporting for good.
-
-Known and accepted: `web3` 0.15.3 has a low-severity advisory (GHSA-27v7-qhfv-rqq8) about how
-it stores private keys. The agent holds no keys and uses web3 only to read the node.

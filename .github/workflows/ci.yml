@@ -19,6 +19,6 @@ jobs:
           cache: 'npm'
 
       - run: npm ci
-      - run: node --check app.js && node --check lib/node.js && node --check lib/utils/logger.js
+      - run: node --check app.js && node --check lib/node.js && node --check lib/rpc.js && node --check lib/utils/logger.js
       # runs app.js between a fake node and a fake stats server (test/reporter.test.js)
       - run: npm test
